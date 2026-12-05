@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>BAS 弹幕本地预览（官方引擎修复版）</title>
+<style>
+  body { font-family: system-ui, "Microsoft YaHei", sans-serif; margin: 16px; background: #141414; color: #eee; }
+  h2 { margin: 0 0 8px; font-size: 16px; }
+  .note { color: #999; font-size: 12px; margin-bottom: 8px; }
+  .toolbar { display: flex; gap: 8px; margin-bottom: 8px; align-items: center; }
+  button { padding: 6px 14px; cursor: pointer; }
+  textarea {
+    width: 100%; height: 160px; box-sizing: border-box;
+    background: #1e1e1e; color: #eee; border: 1px solid #444;
+    font-family: Consolas, monospace; font-size: 12px; padding: 8px;
+  }
+  #player { width: 100%; max-width: 960px; aspect-ratio: 16 / 9; background: #000;
+            border: 1px solid #444; position: relative; margin-top: 8px; }
+  #status { color: #7f7; font-size: 13px; }
+  #status.err { color: #f77; }
+</style>
+</head>
+<body>
+<h2>BAS 弹幕本地预览（官方 bilibili.github.io/bas 引擎 + duration:undefined 修复）</h2>
+<div class="note">官方 Playground 的引擎存在 bug：任何 path 弹幕（含 Bad Apple 官方段）都会在渲染时报错。
+本页用同一引擎打了 1 处补丁，可正常预览。把 video_to_bas.py 生成的 .bas 内容粘贴或打开后点“运行”。</div>
+<div class="toolbar">
+  <button onclick="document.getElementById('file').click()">打开 .bas 文件</button>
+  <button onclick="run()">运行</button>
+  <button onclick="clearAll()">清空</button>
+  <input type="file" id="file" accept=".bas,.txt" style="display:none" onchange="loadFile(event)">
+  <span id="status"></span>
+</div>
+<textarea id="code" placeholder="粘贴 BAS 代码，或点击“打开 .bas 文件”"></textarea>
+<div id="player"></div>
+
+<script>
+/* 官方 bas.js 依赖 jQuery 的两个用法($(html)[0] 与 $.extend), 用原生垫片代替 */
+function $(html) {
+  var t = document.createElement('template');
+  t.innerHTML = html.trim();
+  return { 0: t.content.firstChild, length: 1 };
+}
+$.extend = function () {
+  var args = Array.prototype.slice.call(arguments);
+  var deep = false, target, i, options, name, src, copy, copyIsArray, clone;
+  if (typeof args[0] === 'boolean') { deep = args[0]; target = args[1]; args = args.slice(2); }
+  else { target = args[0]; args = args.slice(1); }
+  for (i = 0; i < args.length; i++) {
+    options = args[i];
+    if (options == null) continue;
+    for (name in options) {
+      if (!Object.prototype.hasOwnProperty.call(options, name)) continue;
+      src = target[name];
+      copy = options[name];
+      if (target === copy) continue;
+      if (deep && copy && typeof copy === 'object') {
+        copyIsArray = Array.isArray(copy);
+        if (copyIsArray) {
+          copyIsArray = false;
+          clone = src && Array.isArray(src) ? src : [];
+        } else {
+          clone = src && typeof src === 'object' ? src : {};
+        }
+        target[name] = $.extend(deep, clone, copy);
+      } else if (copy !== undefined) {
+        target[name] = copy;
+      }
+    }
+  }
+  return target;
+};
+window.$ = $;
+window.jQuery = $;
+</script>
+<script src="bas_engine/bas.fixed.js"></script>
+<script>
+var player = null;
+
+function setStatus(msg, isErr) {
+  var el = document.getElementById('status');
+  el.textContent = msg;
+  el.className = isErr ? 'err' : '';
+}
+
+function ensurePlayer() {
+  if (player) { try { player.clear(); } catch (e) {} player = null; }
+  document.getElementById('player').innerHTML = '';
+  player = new BasDanmaku({
+    container: document.getElementById('player'),
+    timeSyncFunc: function () { return Date.now(); },
+  });
+  player.play();
+}
+
+function run() {
+  var t = document.getElementById('code').value;
+  if (!t) { setStatus('请先输入 BAS 代码', true); return; }
+  ensurePlayer();
+  try {
+    player.add({ dm: { stime: -1, text: t } }, false, true);
+    setStatus('运行成功（动画按弹幕自身时间线播放）');
+  } catch (e) {
+    setStatus('运行出错: ' + e.message, true);
+  }
+}
+
+function clearAll() {
+  ensurePlayer();
+  document.getElementById('code').value = '';
+  setStatus('已清空');
+}
+
+function loadFile(ev) {
+  var f = ev.target.files[0];
+  if (!f) return;
+  var reader = new FileReader();
+  reader.onload = function () {
+    document.getElementById('code').value = reader.result;
+    setStatus('已载入: ' + f.name);
+    run();
+  };
+  reader.readAsText(f, 'utf-8');
+  ev.target.value = '';
+}
+</script>
+</body>
+</html>
